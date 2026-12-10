@@ -404,10 +404,13 @@ export default function History() {
                       )}
                       {groups.map(g => (
                         <View key={`${g.id}-${g.sets[0]?.exercise_position}`}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Pressable onPress={() => router.push({ pathname: '/exercise', params: { id: g.id, name: g.name } })}
+                            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center' }, pressed && { opacity: 0.6 }]}
+                            accessibilityHint="Pokaż postęp w tym ćwiczeniu">
                             <Text style={{ color: C.text, fontSize: 14, flex: 1 }} numberOfLines={1}>{g.name}</Text>
                             {prs.has(`${w.id}:${g.id}`) && <Text style={{ color: C.lime, marginLeft: 6 }}>▲</Text>}
-                          </View>
+                            <Ionicons name="trending-up" size={14} color={C.faint} style={{ marginLeft: 6 }} />
+                          </Pressable>
                           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
                             {g.sets.map(s => (
                               <Text key={s.set_number} style={st.chip}>

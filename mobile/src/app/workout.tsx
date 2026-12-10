@@ -91,6 +91,7 @@ function ExerciseCard({ ex, index, label, expanded, onExpand, onSetDone }: {
           </Text>
         </View>
         <Pressable hitSlop={10} onPress={() => Alert.alert(ex.name, undefined, [
+          { text: 'Postęp w ćwiczeniu', onPress: () => router.push({ pathname: '/exercise', params: { id: ex.exerciseId, name: ex.name } }) },
           ...(index > 0 ? [{ text: ex.superset ? 'Rozłącz superserię' : 'Superseria z ćwiczeniem wyżej', onPress: () => toggleSuperset(ex.id) }] : []),
           { text: 'Usuń ćwiczenie', style: 'destructive' as const, onPress: () => removeExercise(ex.id) },
           { text: 'Anuluj', style: 'cancel' as const },

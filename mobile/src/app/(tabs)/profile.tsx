@@ -124,6 +124,7 @@ export default function Profile() {
       <View style={st.group}>
         <Row icon="person-outline" title={trainer ? `Trener: ${trainer.name}` : 'Trener'}
           sub={trainer ? 'widzi Twoje treningi' : 'połącz kodem albo QR'} onPress={() => router.push('/trainer')} />
+        <Row icon="trending-up" title="Postęp w ćwiczeniach" onPress={() => router.push('/exercises')} first={false} />
         <Row icon="calendar-outline" title="Wspólne treningi" value={meetups ? String(meetups) : undefined} onPress={() => router.push('/meetups')} first={false} />
       </View>
 
