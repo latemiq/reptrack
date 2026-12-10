@@ -189,3 +189,40 @@ const st = StyleSheet.create({
   skipped: { color: C.muted, fontSize: 12, marginTop: 8 },
   credit: { color: C.faint, fontSize: 10, marginTop: 10, textAlign: 'center' },
 })
+
+/** Just the 3D model, lit up with the given sets per group (e.g. one workout on the share card). */
+export function MuscleModel({ sets, height = 260, background = '111111' }: { sets: Record<string, number>; height?: number; background?: string }) {
+  const web = useRef<WebViewHandle>(null)
+  const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (ready) web.current?.injectJavaScript(`window.setMuscles(${JSON.stringify(sets)});true;`)
+  }, [ready, sets])
+
+  if (failed) return <View style={{ height, justifyContent: 'center' }}><Text style={st.fail}>Nie udało się wczytać modelu 3D.</Text></View>
+  return (
+    <View style={{ height }}>
+      <WebView
+        ref={web}
+        source={{ uri: `${API_URL}/muscle-map/index.html?bg=${background}` }}
+        onMessage={e => {
+          try {
+            const msg = JSON.parse(e.nativeEvent.data)
+            if (msg.type === 'ready') setReady(true)
+            if (msg.type === 'error') setFailed(true)
+          } catch { /* ignore */ }
+        }}
+        onError={() => setFailed(true)}
+        style={{ backgroundColor: `#${background}` }}
+        containerStyle={{ backgroundColor: `#${background}` }}
+        scrollEnabled={false}
+        nestedScrollEnabled={false}
+        overScrollMode="never"
+        setBuiltInZoomControls={false}
+        javaScriptEnabled
+        originWhitelist={['*']}
+      />
+    </View>
+  )
+}

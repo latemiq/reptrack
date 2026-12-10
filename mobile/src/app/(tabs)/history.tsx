@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { useFocusEffect } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { Avatar } from '@/components/Avatar'
+import { MUSCLE_LABEL } from '@/components/MuscleMap'
 import { ErrorBox, Kicker, Loading } from '@/components/ui'
 import { useApi } from '@/lib/api'
 import { findPrs, fmtKg, fmtTonnes, mondayOf, timeAgo, type StatSet, type StatWorkout, type TemplateExercise } from '@/lib/gym'
@@ -17,6 +19,15 @@ interface Comment {
   mine: boolean
   body: string
   createdAt: string
+}
+
+interface SharedWorkout {
+  id: string
+  from: { id: string; name: string; imageUrl: string | null }
+  sharedAt: string
+  seen: boolean
+  workout: StatWorkout
+  muscles: Record<string, number>
 }
 
 const DAY = 86400000
@@ -98,6 +109,50 @@ function SaveAsTemplate({ workout }: { workout: StatWorkout }) {
   )
 }
 
+/** A workout a friend sent: who and when, then (opened) the muscles, the exercises and "Zapisz jako szablon". */
+function FromFriend({ share, open, onToggle }: { share: SharedWorkout; open: boolean; onToggle: () => void }) {
+  const w = share.workout
+  const groups = groupSets(w.workout_sets ?? [])
+  const top = Object.entries(share.muscles).filter(([g]) => MUSCLE_LABEL[g]).sort((a, b) => b[1] - a[1]).slice(0, 4)
+  return (
+    <View style={[st.card, open && { borderColor: C.limeLine }]}>
+      <Pressable onPress={onToggle} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Avatar name={share.from.name} imageUrl={share.from.imageUrl} size={36} />
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={{ color: C.text, fontSize: 15, fontWeight: '700', flexShrink: 1 }} numberOfLines={1}>{w.name}</Text>
+            {!share.seen && <Text style={st.badge}>nowy</Text>}
+          </View>
+          <Text style={{ color: C.muted, fontSize: 12 }} numberOfLines={1}>
+            {share.from.name} · {timeAgo(share.sharedAt)} · {groups.length} ćw. · {fmtTonnes(Number(w.total_tonnage ?? 0))}
+          </Text>
+        </View>
+        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={16} color={C.faint} />
+      </Pressable>
+      {open && (
+        <View style={{ marginTop: 10, gap: 10 }}>
+          {top.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {top.map(([g, n]) => <Text key={g} style={st.muscle}>{MUSCLE_LABEL[g]} · {String(n).replace('.', ',')}</Text>)}
+            </View>
+          )}
+          {groups.map(g => (
+            <View key={`${g.id}-${g.sets[0]?.exercise_position}`}>
+              <Text style={{ color: C.text, fontSize: 14 }} numberOfLines={1}>{g.name}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                {g.sets.map(s => (
+                  <Text key={s.set_number} style={st.chip}>{s.weight_kg != null ? `${fmtKg(Number(s.weight_kg))}×` : ''}{s.reps ?? '?'}</Text>
+                ))}
+              </View>
+            </View>
+          ))}
+          {groups.length > 0 && <SaveAsTemplate workout={w} />}
+        </View>
+      )}
+    </View>
+  )
+}
+
 function Comments({ workoutId, comments, onChange }: { workoutId: string; comments: Comment[]; onChange: () => void }) {
   const api = useApi()
   const [text, setText] = useState('')
@@ -147,7 +202,7 @@ function Comments({ workoutId, comments, onChange }: { workoutId: string; commen
   )
 }
 
-/** History: month summary, workouts grouped by week with PRs and the trainer conversation. */
+/** History: month summary, workouts friends sent, own workouts by week with PRs, sharing and the trainer conversation. */
 export default function History() {
   const api = useApi()
   const [workouts, setWorkouts] = useState<StatWorkout[] | null>(null)
@@ -156,6 +211,8 @@ export default function History() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const [shared, setShared] = useState<SharedWorkout[]>([])
+  const [showAllShared, setShowAllShared] = useState(false)
 
   const loadComments = useCallback(async (list: StatWorkout[]) => {
     if (!list.length) return
@@ -166,8 +223,18 @@ export default function History() {
     } catch { /* comments are optional */ }
   }, [api])
 
+  const loadShared = useCallback(async () => {
+    try {
+      const d = await api<{ shares: SharedWorkout[]; unseen: number }>('/api/gym/shared')
+      setShared(d.shares)
+      // Seen once they're on screen; the "nowy" badge stays until the next visit.
+      if (d.unseen) api('/api/gym/shared', { method: 'PATCH' }).catch(() => {})
+    } catch { /* friends' workouts are optional */ }
+  }, [api])
+
   const load = useCallback(async () => {
     setError('')
+    loadShared()
     try {
       const d = await api<{ workouts: StatWorkout[] }>('/api/gym/workouts?limit=100')
       setWorkouts(d.workouts)
@@ -177,7 +244,7 @@ export default function History() {
       setWorkouts(ws => ws ?? [])
       setError(e instanceof Error ? e.message : 'Nie udało się wczytać historii.')
     }
-  }, [api, loadComments])
+  }, [api, loadComments, loadShared])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
 
@@ -219,6 +286,23 @@ export default function History() {
         </View>
 
         <ErrorBox message={error} />
+
+        {shared.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+              <Kicker>Od znajomych</Kicker>
+              {shared.length > 2 && (
+                <Text onPress={() => setShowAllShared(v => !v)} style={{ color: C.lime, fontSize: 12 }}>
+                  {showAllShared ? 'Mniej' : `Wszystkie (${shared.length})`}
+                </Text>
+              )}
+            </View>
+            {(showAllShared ? shared : shared.slice(0, 2)).map(s => (
+              <FromFriend key={s.id} share={s} open={openId === s.id} onToggle={() => setOpenId(openId === s.id ? null : s.id)} />
+            ))}
+          </View>
+        )}
+
         {workouts === null && <Loading />}
         {workouts?.length === 0 && !error && <Text style={{ color: C.muted, textAlign: 'center', paddingVertical: 32 }}>Brak treningów. Zacznij pierwszy na ekranie Trening.</Text>}
 
@@ -273,6 +357,16 @@ export default function History() {
                           </View>
                         </View>
                       ))}
+                      {groups.length > 0 && (
+                        <Pressable style={({ pressed }) => [st.tplBtn, pressed && { opacity: 0.6 }]}
+                          onPress={() => router.push({ pathname: '/share', params: {
+                            id: w.id, name: w.name, date: w.started_at, minutes: String(Math.round((w.duration_seconds ?? 0) / 60)),
+                            sets: String(w.workout_sets?.length ?? 0), tonnage: String(Number(w.total_tonnage ?? 0)),
+                          } })}>
+                          <Ionicons name="share-social-outline" size={16} color={C.lime} />
+                          <Text style={{ color: C.lime, fontSize: 14 }}>Udostępnij</Text>
+                        </Pressable>
+                      )}
                       {groups.length > 0 && <SaveAsTemplate workout={w} />}
                       {available && <Comments workoutId={w.id} comments={comments[w.id] ?? []} onChange={() => loadComments(workouts ?? [])} />}
                     </View>
@@ -294,6 +388,7 @@ const st = StyleSheet.create({
   chip: { color: '#aaa', fontSize: 12, fontFamily: 'monospace', backgroundColor: C.field, borderColor: C.cardBorder, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
   comment: { backgroundColor: C.field, borderColor: C.cardBorder, borderWidth: 1, borderRadius: R.md, padding: 10 },
   input: { flex: 1, backgroundColor: C.field, borderColor: C.fieldBorder, borderWidth: 1, borderRadius: R.md, color: C.text, fontSize: 14, paddingHorizontal: 12, paddingVertical: 10, maxHeight: 120 },
+  muscle: { color: C.lime, fontSize: 12, backgroundColor: C.limeTint, borderColor: C.limeLine, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, overflow: 'hidden' },
   warmup: { borderWidth: 1, borderColor: 'rgba(245,160,58,0.25)', borderRadius: R.md, padding: 10, gap: 2 },
   tplBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: C.limeLine, borderRadius: R.md, paddingVertical: 10 },
   tplSave: { flex: 1, backgroundColor: C.lime, borderRadius: R.md, paddingVertical: 11, alignItems: 'center' },

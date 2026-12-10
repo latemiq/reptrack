@@ -5,13 +5,14 @@ import { router, useFocusEffect } from 'expo-router'
 import * as Updates from 'expo-updates'
 import { useCallback, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
+import { FriendsCard } from '@/components/FriendsCard'
 import { Btn, Card, ErrorBox, Field, Kicker, Screen, Title } from '@/components/ui'
 import { useApi } from '@/lib/api'
 import { C } from '@/lib/theme'
 
 interface Trainer { relationId: string; name: string; since: string | null }
 
-/** Profile: account, the connected trainer (join by QR or code, leave), sign out. */
+/** Profile: account, friends, the connected trainer (join by QR or code, leave), sign out. */
 export default function Profile() {
   const { user } = useUser()
   const { signOut } = useClerk()
@@ -58,6 +59,8 @@ export default function Profile() {
       <Kicker>Konto</Kicker>
       <Title>{name || 'Profil'}</Title>
       <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, marginBottom: 20 }}>{user?.primaryEmailAddress?.emailAddress}</Text>
+
+      <FriendsCard />
 
       <Card style={{ gap: 10 }}>
         <Kicker>Trener</Kicker>
