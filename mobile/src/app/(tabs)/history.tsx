@@ -8,7 +8,7 @@ import { Avatar } from '@/components/Avatar'
 import { OfflineBar } from '@/components/OfflineBar'
 import { MUSCLE_LABEL } from '@/components/MuscleMap'
 import { ErrorBox, Kicker, Loading } from '@/components/ui'
-import { useApi } from '@/lib/api'
+import { useApi, usePeek } from '@/lib/api'
 import { useFlushOutbox, useOutbox, type Queued } from '@/lib/outbox'
 import { findPrs, fmtKg, fmtTonnes, mondayOf, timeAgo, type StatSet, type StatWorkout, type TemplateExercise } from '@/lib/gym'
 import { C, R } from '@/lib/theme'
@@ -244,6 +244,7 @@ function Comments({ workoutId, comments, onChange }: { workoutId: string; commen
 /** History: month summary, workouts friends sent, own workouts by week with PRs, sharing and the trainer conversation. */
 export default function History() {
   const api = useApi()
+  const peek = usePeek()
   const [workouts, setWorkouts] = useState<StatWorkout[] | null>(null)
   const [comments, setComments] = useState<Record<string, Comment[]>>({})
   const [available, setAvailable] = useState(false)
@@ -277,6 +278,13 @@ export default function History() {
 
   const load = useCallback(async () => {
     setError('')
+    // Last copy at once (only into an empty screen); the fresh list replaces it.
+    peek<{ workouts: StatWorkout[] }>('/api/gym/workouts?limit=100').then(c => {
+      if (!c) return
+      setWorkouts(ws => ws ?? c.workouts)
+      setOpenId(id => id ?? c.workouts[0]?.id ?? null)
+    })
+    peek<{ shares: SharedWorkout[] }>('/api/gym/shared').then(c => c && setShared(s => (s.length ? s : c.shares)))
     loadShared()
     try {
       const d = await api<{ workouts: StatWorkout[] }>('/api/gym/workouts?limit=100')
@@ -287,7 +295,7 @@ export default function History() {
       setWorkouts(ws => ws ?? [])
       setError(e instanceof Error ? e.message : 'Nie udało się wczytać historii.')
     }
-  }, [api, loadComments, loadShared])
+  }, [api, peek, loadComments, loadShared])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
   // A workout saved offline just reached the server: show it from there.

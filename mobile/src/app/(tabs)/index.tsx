@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { OfflineBar } from '@/components/OfflineBar'
 import { MuscleMap, type MuscleWeek } from '@/components/MuscleMap'
 import { Btn, Card, ErrorBox, Kicker, Loading } from '@/components/ui'
-import { useApi } from '@/lib/api'
+import { useApi, usePeek } from '@/lib/api'
 import { fmtKg, fmtTonnes, formatPrescription, relativeDay, treningLabel, type GymOverview, type PlannedExercise, type WorkoutTemplate } from '@/lib/gym'
 import { useStartWorkout } from '@/lib/start'
 import { C, R } from '@/lib/theme'
@@ -32,6 +32,7 @@ const fromPlan = (e: PlannedExercise) => ({
 /** Gym home: this week, one big start for today, templates, latest record and weekly volume. */
 export default function GymHome() {
   const api = useApi()
+  const peek = usePeek()
   const start = useStartWorkout()
   const active = useWorkout(s => s.workout)
   const [overview, setOverview] = useState<GymOverview | null>(null)
@@ -43,6 +44,10 @@ export default function GymHome() {
 
   const load = useCallback(async () => {
     setError('')
+    // The phone's last copy first (only into an empty screen), the fresh answer replaces it.
+    peek<MuscleWeek>('/api/gym/muscles').then(c => c && setMuscles(m => m ?? c))
+    peek<GymOverview>('/api/gym/overview').then(c => c && setOverview(o => o ?? c))
+    peek<{ templates: WorkoutTemplate[] }>('/api/gym/templates').then(c => c && setTemplates(t => t ?? c.templates))
     // Separate from the rest so an older server without this endpoint doesn't break the screen.
     api<MuscleWeek>('/api/gym/muscles').then(setMuscles).catch(() => {})
     try {
@@ -56,7 +61,7 @@ export default function GymHome() {
       setError(e instanceof Error ? e.message : 'Nie udało się wczytać danych.')
       setTemplates(ts => ts ?? [])
     }
-  }, [api])
+  }, [api, peek])
 
   // Refresh when coming back from a finished workout, and when the app returns from the background
   // (left open overnight, it would otherwise still show yesterday's session).

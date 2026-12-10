@@ -5,7 +5,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Avatar } from '@/components/Avatar'
 import { Qr } from '@/components/Qr'
 import { Btn, Card, ErrorBox, Field, Kicker } from '@/components/ui'
-import { API_URL, useApi } from '@/lib/api'
+import { API_URL, useApi, usePeek } from '@/lib/api'
 import { copyText, type Friend, type FriendsData } from '@/lib/friends'
 import { C, R } from '@/lib/theme'
 
@@ -19,11 +19,13 @@ export function FriendsCard() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [showQr, setShowQr] = useState(false)
 
+  const peek = usePeek()
   const load = useCallback(() => {
+    peek<FriendsData>('/api/friends').then(c => c && setData(d => d ?? c))
     api<FriendsData>('/api/friends')
       .then(d => { setData(d); setError('') })
       .catch(e => setError(e instanceof Error ? e.message : 'Nie udało się wczytać znajomych.'))
-  }, [api])
+  }, [api, peek])
   useFocusEffect(useCallback(() => { load() }, [load]))
 
   const add = async () => {

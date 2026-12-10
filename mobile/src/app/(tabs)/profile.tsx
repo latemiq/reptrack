@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
 import { FriendsCard } from '@/components/FriendsCard'
 import { Btn, Card, ErrorBox, Field, Kicker, Screen, Title } from '@/components/ui'
-import { useApi } from '@/lib/api'
+import { useApi, usePeek } from '@/lib/api'
 import { C } from '@/lib/theme'
 
 interface Trainer { relationId: string; name: string; since: string | null }
@@ -22,9 +22,11 @@ export default function Profile() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
+  const peek = usePeek()
   const load = useCallback(() => {
+    peek<{ trainers: Trainer[] }>('/api/athlete/trainers').then(c => c && setTrainers(t => t ?? c.trainers))
     api<{ trainers: Trainer[] }>('/api/athlete/trainers').then(d => setTrainers(d.trainers)).catch(() => setTrainers([]))
-  }, [api])
+  }, [api, peek])
   useFocusEffect(useCallback(() => { load() }, [load]))
 
   const join = async () => {

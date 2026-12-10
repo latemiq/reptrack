@@ -4,7 +4,7 @@ import { Redirect, Tabs } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { Body, Btn, Kicker, Loading, Screen, Title } from '@/components/ui'
-import { useApi } from '@/lib/api'
+import { useApi, usePeek } from '@/lib/api'
 import { cacheKeepOnly } from '@/lib/net'
 import { useOutboxSync } from '@/lib/outbox'
 import { C } from '@/lib/theme'
@@ -20,12 +20,16 @@ export default function TabsLayout() {
   useOutboxSync()
   useEffect(() => { if (userId) cacheKeepOnly(userId) }, [userId])
 
+  const peek = usePeek()
   useEffect(() => {
     if (!isSignedIn) return
+    // Known from the last start: open the tabs at once instead of waiting for the server.
+    peek<{ profile: { role?: string } }>('/api/profile')
+      .then(c => c && setRole(r => r ?? (c.profile?.role === 'trainer' ? 'trainer' : 'athlete')))
     api<{ profile: { role?: string } }>('/api/profile')
       .then(d => setRole(d.profile?.role === 'trainer' ? 'trainer' : 'athlete'))
       .catch(() => setRole('athlete'))
-  }, [isSignedIn, api])
+  }, [isSignedIn, api, peek])
 
   if (!isLoaded) return <Screen scroll={false}><Loading /></Screen>
   if (!isSignedIn) return <Redirect href="/sign-in" />

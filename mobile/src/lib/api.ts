@@ -66,3 +66,15 @@ export function useApi() {
     return data as T
   }, [getToken, userId])
 }
+
+/**
+ * The phone's last copy of a GET answer, without going to the server. Screens show it at once
+ * and then replace it with the fresh answer, so they open instantly instead of after a round trip.
+ */
+export function usePeek() {
+  const { userId } = useAuth()
+  return useCallback(async <T,>(path: string): Promise<T | null> => {
+    if (!userId) return null
+    return (await cacheRead<T>(userId, path))?.data ?? null
+  }, [userId])
+}
