@@ -192,9 +192,9 @@ export default function GymHome() {
               style={({ pressed }) => [s.row, i > 0 && s.rowBorder, pressed && { opacity: 0.6 }]}>
               <Text style={s.rowTitle} numberOfLines={1}>{t.name}</Text>
               <Text style={s.rowMeta}>{t.exercises.length} ćw · {t.last_used_at ? relativeDay(t.last_used_at) : 'nowy'}</Text>
-              <Pressable onPress={() => deleteTemplate(t)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Usuń szablon ${t.name}`}
+              <Pressable onPress={() => router.push({ pathname: '/template-edit', params: { id: t.id } })} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Edytuj szablon ${t.name}`}
                 style={({ pressed }) => [{ padding: 4 }, pressed && { opacity: 0.5 }]}>
-                <Ionicons name="trash-outline" size={17} color={C.faint} />
+                <Ionicons name="create-outline" size={18} color={C.faint} />
               </Pressable>
             </Pressable>
           ))}
@@ -202,6 +202,11 @@ export default function GymHome() {
             style={({ pressed }) => [s.row, !!templates?.length && s.rowBorder, pressed && { opacity: 0.6 }]}>
             <Text style={[s.rowTitle, { color: C.textDim }]}>Pusty trening</Text>
             <Ionicons name="add" size={18} color={C.faint} />
+          </Pressable>
+          <Pressable onPress={() => router.push({ pathname: '/template-edit', params: { id: 'new' } })}
+            style={({ pressed }) => [s.row, s.rowBorder, pressed && { opacity: 0.6 }]}>
+            <Text style={[s.rowTitle, { color: C.lime }]}>Nowy szablon</Text>
+            <Ionicons name="create-outline" size={18} color={C.lime} />
           </Pressable>
         </Card>
 

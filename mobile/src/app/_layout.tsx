@@ -40,6 +40,7 @@ export default function RootLayout() {
         <Stack.Screen name="exercises" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="exercise" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="workout-edit" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="template-edit" options={{ animation: 'slide_from_bottom' }} />
       </Stack>
     </ClerkProvider>
   )
