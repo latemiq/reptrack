@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useAuth } from '@clerk/expo'
 import { Avatar } from '@/components/Avatar'
 import { OfflineBar } from '@/components/OfflineBar'
-import { MUSCLE_LABEL } from '@/components/MuscleMap'
+import { MUSCLE_LABEL, MuscleModel } from '@/components/MuscleMap'
 import { ErrorBox, Kicker, Loading } from '@/components/ui'
 import { useApi, usePeek } from '@/lib/api'
 import { useFlushOutbox, useOutbox, type Queued } from '@/lib/outbox'
@@ -134,6 +134,11 @@ function FromFriend({ share, open, onToggle }: { share: SharedWorkout; open: boo
       </Pressable>
       {open && (
         <View style={{ marginTop: 10, gap: 10 }}>
+          {Object.keys(share.muscles).length > 0 && (
+            <View style={{ marginHorizontal: -4, borderRadius: R.md, overflow: 'hidden' }}>
+              <MuscleModel sets={share.muscles} height={260} />
+            </View>
+          )}
           {top.length > 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {top.map(([g, n]) => <Text key={g} style={st.muscle}>{MUSCLE_LABEL[g]} · {String(n).replace('.', ',')}</Text>)}
