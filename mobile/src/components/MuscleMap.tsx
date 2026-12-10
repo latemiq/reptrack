@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { WebView as RNWebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview'
 import { Card, Kicker } from '@/components/ui'
 import { API_URL } from '@/lib/api'
+import { useNet } from '@/lib/net'
 import { C, R } from '@/lib/theme'
 
 /** Response of GET /api/gym/muscles. */
@@ -47,6 +48,7 @@ export function MuscleMap({ data }: { data: MuscleWeek | null }) {
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const offline = useNet(s => s.offline)
 
   const sets = useMemo(
     () => Object.fromEntries(Object.entries(data?.groups ?? {}).map(([g, v]) => [g, v.sets])),
@@ -111,6 +113,8 @@ export function MuscleMap({ data }: { data: MuscleWeek | null }) {
               overScrollMode="never"
               setBuiltInZoomControls={false}
               javaScriptEnabled
+              // Offline: the copy from the last visit (model, page and 3D library) instead of nothing.
+              cacheMode={offline ? 'LOAD_CACHE_ELSE_NETWORK' : 'LOAD_DEFAULT'}
               originWhitelist={['*']}
             />
           )}
@@ -192,6 +196,7 @@ const st = StyleSheet.create({
 
 /** Just the 3D model, lit up with the given sets per group (e.g. one workout on the share card). */
 export function MuscleModel({ sets, height = 260, background = '111111' }: { sets: Record<string, number>; height?: number; background?: string }) {
+  const offline = useNet(s => s.offline)
   const web = useRef<WebViewHandle>(null)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -221,6 +226,8 @@ export function MuscleModel({ sets, height = 260, background = '111111' }: { set
         overScrollMode="never"
         setBuiltInZoomControls={false}
         javaScriptEnabled
+        // Offline: the copy from the last visit (model, page and 3D library) instead of nothing.
+        cacheMode={offline ? 'LOAD_CACHE_ELSE_NETWORK' : 'LOAD_DEFAULT'}
         originWhitelist={['*']}
       />
     </View>

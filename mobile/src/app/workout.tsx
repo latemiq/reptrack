@@ -1,3 +1,4 @@
+import { useAuth } from '@clerk/expo'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Haptics from 'expo-haptics'
 import { useKeepAwake } from 'expo-keep-awake'
@@ -8,7 +9,9 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { ExercisePicker } from '@/components/ExercisePicker'
 import { WarmupSection } from '@/components/WarmupSection'
 import { Btn, ErrorBox } from '@/components/ui'
-import { useApi } from '@/lib/api'
+import { isOffline, useApi } from '@/lib/api'
+import { useNet } from '@/lib/net'
+import { useOutbox, type WorkoutPayload } from '@/lib/outbox'
 import { fmtKg, fmtTonnes, supersetLabels, supersetNext } from '@/lib/gym'
 import { cancelRestEnd, scheduleRestEnd } from '@/lib/rest-alert'
 import { usePrevious } from '@/lib/start'
@@ -193,6 +196,8 @@ function RestBar() {
 export default function WorkoutScreen() {
   useKeepAwake()
   const api = useApi()
+  const { userId } = useAuth()
+  const offline = useNet(s => s.offline)
   const fetchPrevious = usePrevious()
   const workout = useWorkout(s => s.workout)
   const { finish, addExercise, setRest } = useWorkout()
@@ -256,18 +261,28 @@ export default function WorkoutScreen() {
   const save = async () => {
     setSaving(true)
     setError('')
-    try {
-      await api('/api/gym/workouts', { method: 'POST', body: JSON.stringify({
-        templateId: workout.templateId, name: workout.name, startedAt: workout.startedAt,
-        exercises: workout.exercises.map(e => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets })),
-        // Only what was ticked off; planned but skipped warm-up isn't history.
-        warmup: (workout.warmup ?? []).filter(w => w.done),
-      }) })
+    const payload: WorkoutPayload = {
+      templateId: workout.templateId, name: workout.name, startedAt: workout.startedAt, finishedAt: Date.now(),
+      exercises: workout.exercises.map(e => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets })),
+      // Only what was ticked off; planned but skipped warm-up isn't history.
+      warmup: (workout.warmup ?? []).filter(w => w.done),
+    }
+    const done = () => {
       cancelRestEnd()
       finish()
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       router.replace('/history')
+    }
+    try {
+      await api('/api/gym/workouts', { method: 'POST', body: JSON.stringify(payload) })
+      done()
     } catch (e) {
+      // No internet: keep it in the phone's queue; it goes out by itself once there is a connection.
+      if (isOffline(e) && userId) {
+        useOutbox.getState().add(userId, payload)
+        done()
+        return
+      }
       setError(`${e instanceof Error ? e.message : 'Nie udało się zapisać.'} Trening jest nadal zapisany w telefonie — spróbuj ponownie.`)
       setSaving(false)
     }
@@ -313,6 +328,9 @@ export default function WorkoutScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <ErrorBox message={error} />
+          {offline && (
+            <Text style={st.offline}>Bez internetu. Trenuj normalnie — po „Zakończ” trening zostanie w telefonie i wyśle się sam, gdy wróci połączenie.</Text>
+          )}
           {!!workout.trainerNote && (
             <View style={[st.note, { marginTop: 0 }]}>
               <Text style={{ color: C.lime, fontSize: 11, letterSpacing: 1.5, fontFamily: 'monospace', marginBottom: 2 }}>UWAGA TRENERA DO TRENINGU</Text>
@@ -351,6 +369,7 @@ export default function WorkoutScreen() {
 }
 
 const st = StyleSheet.create({
+  offline: { color: C.textDim, fontSize: 12, backgroundColor: C.field, borderColor: C.fieldBorder, borderWidth: 1, borderRadius: R.md, padding: 10 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
   progress: { height: 4, backgroundColor: '#1a1a1a', marginHorizontal: 16, borderRadius: 4, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: C.lime },

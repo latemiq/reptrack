@@ -1,12 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useAuth } from '@clerk/expo'
 import { Avatar } from '@/components/Avatar'
+import { OfflineBar } from '@/components/OfflineBar'
 import { MUSCLE_LABEL } from '@/components/MuscleMap'
 import { ErrorBox, Kicker, Loading } from '@/components/ui'
 import { useApi } from '@/lib/api'
+import { useFlushOutbox, useOutbox, type Queued } from '@/lib/outbox'
 import { findPrs, fmtKg, fmtTonnes, mondayOf, timeAgo, type StatSet, type StatWorkout, type TemplateExercise } from '@/lib/gym'
 import { C, R } from '@/lib/theme'
 import { warmupLabel } from '@/lib/warmup'
@@ -153,6 +156,42 @@ function FromFriend({ share, open, onToggle }: { share: SharedWorkout; open: boo
   )
 }
 
+/** A workout finished without internet, still on the phone: waiting, or refused by the server. */
+function QueuedWorkout({ item }: { item: Queued }) {
+  const flush = useFlushOutbox()
+  const sending = useOutbox(s => s.sending)
+  const w = item.workout
+  const sets = w.exercises.flatMap(e => e.sets.filter(s => s.done))
+  const tonnage = sets.reduce((t, s) => t + (s.weightKg && s.reps ? s.weightKg * s.reps : 0), 0)
+  const remove = () => Alert.alert('Usunąć ten trening?', 'Nie został wysłany na serwer, więc zniknie na dobre.', [
+    { text: 'Nie', style: 'cancel' },
+    { text: 'Usuń', style: 'destructive', onPress: () => useOutbox.getState().remove(item.id) },
+  ])
+  return (
+    <View style={[st.card, { borderStyle: 'dashed', borderColor: item.error ? 'rgba(248,113,113,0.5)' : C.fieldBorder, gap: 6 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Ionicons name={item.error ? 'alert-circle-outline' : 'cloud-upload-outline'} size={16} color={item.error ? C.danger : C.textDim} />
+        <Text style={{ color: C.text, fontSize: 15, fontWeight: '700', flex: 1 }} numberOfLines={1}>{w.name}</Text>
+        <Text style={[st.badge, { backgroundColor: '#1a1a1a', color: item.error ? C.danger : '#bbb' }]}>{item.error ? 'nie wysłano' : 'w telefonie'}</Text>
+      </View>
+      <Text style={{ color: C.muted, fontSize: 12 }}>
+        {new Date(w.startedAt).toLocaleDateString('pl-PL', { weekday: 'short', day: '2-digit', month: '2-digit' })} · {Math.round((w.finishedAt - w.startedAt) / 60000)} min · {sets.length} serii · {fmtTonnes(tonnage)}
+      </Text>
+      {item.error
+        ? <Text style={{ color: C.danger, fontSize: 12 }}>{item.error}</Text>
+        : <Text style={{ color: C.muted, fontSize: 12 }}>Wyśle się sam, gdy będzie internet.</Text>}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Pressable onPress={() => { useOutbox.getState().setError(item.id, null); flush() }} disabled={sending} style={[st.tplCancel, { paddingVertical: 8, opacity: sending ? 0.5 : 1 }]}>
+          <Text style={{ color: C.lime, fontSize: 13 }}>{sending ? 'Wysyłam…' : 'Wyślij teraz'}</Text>
+        </Pressable>
+        {!!item.error && (
+          <Pressable onPress={remove} style={[st.tplCancel, { paddingVertical: 8 }]}><Text style={{ color: C.textDim, fontSize: 13 }}>Usuń</Text></Pressable>
+        )}
+      </View>
+    </View>
+  )
+}
+
 function Comments({ workoutId, comments, onChange }: { workoutId: string; comments: Comment[]; onChange: () => void }) {
   const api = useApi()
   const [text, setText] = useState('')
@@ -211,6 +250,10 @@ export default function History() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const { userId } = useAuth()
+  const outbox = useOutbox(s => s.items)
+  const queued = useMemo(() => outbox.filter(i => i.userId === userId).sort((a, b) => b.workout.startedAt - a.workout.startedAt), [outbox, userId])
+  const lastSentAt = useOutbox(s => s.lastSentAt)
   const [shared, setShared] = useState<SharedWorkout[]>([])
   const [showAllShared, setShowAllShared] = useState(false)
 
@@ -247,6 +290,8 @@ export default function History() {
   }, [api, loadComments, loadShared])
 
   useFocusEffect(useCallback(() => { load() }, [load]))
+  // A workout saved offline just reached the server: show it from there.
+  useEffect(() => { if (lastSentAt) load() }, [lastSentAt, load])
 
   const prs = useMemo(() => findPrs(workouts ?? []), [workouts])
   const weeks = useMemo(() => {
@@ -285,7 +330,9 @@ export default function History() {
           ))}
         </View>
 
+        <OfflineBar />
         <ErrorBox message={error} />
+        {queued.map(q => <QueuedWorkout key={q.id} item={q} />)}
 
         {shared.length > 0 && (
           <View style={{ gap: 8 }}>
@@ -304,7 +351,7 @@ export default function History() {
         )}
 
         {workouts === null && <Loading />}
-        {workouts?.length === 0 && !error && <Text style={{ color: C.muted, textAlign: 'center', paddingVertical: 32 }}>Brak treningów. Zacznij pierwszy na ekranie Trening.</Text>}
+        {workouts?.length === 0 && !error && !queued.length && <Text style={{ color: C.muted, textAlign: 'center', paddingVertical: 32 }}>Brak treningów. Zacznij pierwszy na ekranie Trening.</Text>}
 
         {weeks.map(([monday, list]) => (
           <View key={monday} style={{ gap: 8 }}>

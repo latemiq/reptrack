@@ -22,6 +22,8 @@ interface IncomingWorkout {
   name: string
   notes?: string
   startedAt: number
+  /** When the athlete tapped "Zakończ". A workout saved offline is sent later, so the server's clock is wrong for it. */
+  finishedAt?: number
   exercises: IncomingExercise[]
   warmup?: unknown
 }
@@ -62,10 +64,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Nieprawidłowe dane treningu' }, { status: 400 })
   }
 
-  const finishedAt = Date.now()
-  if (!Number.isFinite(workout.startedAt) || workout.startedAt > finishedAt) {
+  const now = Date.now()
+  if (!Number.isFinite(workout.startedAt) || workout.startedAt > now) {
     return NextResponse.json({ error: 'Nieprawidłowy czas rozpoczęcia treningu' }, { status: 400 })
   }
+  // The phone's finish time when it makes sense (after the start, not in the future), else now.
+  const finishedAt = Number.isFinite(workout.finishedAt) && workout.finishedAt! >= workout.startedAt && workout.finishedAt! <= now + 5 * 60_000
+    ? Math.min(workout.finishedAt!, now)
+    : now
   if (workout.exercises.some(ex => !ex.exerciseId || !Array.isArray(ex.sets))) {
     return NextResponse.json({ error: 'Nieprawidłowa lista ćwiczeń' }, { status: 400 })
   }
@@ -85,6 +91,14 @@ export async function POST(req: NextRequest) {
     }, 0), 0)
 
   const supabase = supabaseAdmin()
+
+  // A workout saved offline may be sent twice (the answer got lost on a bad connection).
+  // The same start time means the same workout: keep the first copy.
+  const startedIso = new Date(workout.startedAt).toISOString()
+  const { data: already } = await supabase.from('workouts').select('id')
+    .eq('user_id', userId).eq('started_at', startedIso).not('finished_at', 'is', null).limit(1).maybeSingle()
+  if (already) return NextResponse.json({ id: already.id, success: true, duplicate: true })
+
   const { data: workoutRow, error: workoutErr } = await supabase
     .from('workouts')
     .insert({
@@ -92,7 +106,7 @@ export async function POST(req: NextRequest) {
       template_id: workout.templateId,
       name: workout.name,
       notes: workout.notes,
-      started_at: new Date(workout.startedAt).toISOString(),
+      started_at: startedIso,
       finished_at: new Date(finishedAt).toISOString(),
       duration_seconds: durationSeconds,
       total_tonnage: tonnage,

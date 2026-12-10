@@ -1,4 +1,5 @@
 import { ClerkProvider } from '@clerk/expo'
+import { resourceCache } from '@clerk/expo/resource-cache'
 import { tokenCache } from '@clerk/expo/token-cache'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -21,8 +22,9 @@ function useApplyDownloadedUpdate() {
 
 export default function RootLayout() {
   useApplyDownloadedUpdate()
+  // resourceCache keeps the signed-in session on the phone, so the app opens without internet.
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache} __experimental_resourceCache={resourceCache}>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg }, animation: 'fade' }}>
         <Stack.Screen name="(tabs)" />

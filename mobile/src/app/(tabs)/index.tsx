@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
 import { Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { OfflineBar } from '@/components/OfflineBar'
 import { MuscleMap, type MuscleWeek } from '@/components/MuscleMap'
 import { Btn, Card, ErrorBox, Kicker, Loading } from '@/components/ui'
 import { useApi } from '@/lib/api'
@@ -144,6 +145,7 @@ export default function GymHome() {
           })}
         </View>
 
+        <OfflineBar />
         <ErrorBox message={error} />
 
         {active ? (

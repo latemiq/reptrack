@@ -5,14 +5,20 @@ import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { Body, Btn, Kicker, Loading, Screen, Title } from '@/components/ui'
 import { useApi } from '@/lib/api'
+import { cacheKeepOnly } from '@/lib/net'
+import { useOutboxSync } from '@/lib/outbox'
 import { C } from '@/lib/theme'
 
 /** Signed-in area. Trainer accounts are pointed to the web panel — this app is for athletes. */
 export default function TabsLayout() {
-  const { isLoaded, isSignedIn } = useAuth()
+  const { isLoaded, isSignedIn, userId } = useAuth()
   const { signOut } = useClerk()
   const api = useApi()
   const [role, setRole] = useState<'athlete' | 'trainer' | null>(null)
+
+  // Workouts finished without internet go out by themselves once there is a connection.
+  useOutboxSync()
+  useEffect(() => { if (userId) cacheKeepOnly(userId) }, [userId])
 
   useEffect(() => {
     if (!isSignedIn) return
