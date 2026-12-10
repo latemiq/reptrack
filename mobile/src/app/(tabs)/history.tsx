@@ -430,6 +430,11 @@ export default function History() {
                           <Text style={{ color: C.lime, fontSize: 14 }}>Udostępnij</Text>
                         </Pressable>
                       )}
+                      <Pressable style={({ pressed }) => [st.tplBtn, pressed && { opacity: 0.6 }]}
+                        onPress={() => router.push({ pathname: '/workout-edit', params: { id: w.id } })}>
+                        <Ionicons name="create-outline" size={16} color={C.textDim} />
+                        <Text style={{ color: C.textDim, fontSize: 14 }}>Popraw trening</Text>
+                      </Pressable>
                       {groups.length > 0 && <SaveAsTemplate workout={w} />}
                       {available && <Comments workoutId={w.id} comments={comments[w.id] ?? []} onChange={() => loadComments(workouts ?? [])} />}
                     </View>
