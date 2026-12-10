@@ -34,6 +34,9 @@ export default function RootLayout() {
         <Stack.Screen name="share" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="meetup-new" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="meetup" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="meetups" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="friends" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="trainer" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </ClerkProvider>
   )

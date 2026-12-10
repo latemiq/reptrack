@@ -10,14 +10,14 @@ import { copyText, type Friend, type FriendsData } from '@/lib/friends'
 import { C, R } from '@/lib/theme'
 
 /** Profile → Znajomi: my code (and QR), add by code or scan, requests to accept, the friend list. */
-export function FriendsCard() {
+export function FriendsCard({ startWithQr = false }: { startWithQr?: boolean } = {}) {
   const api = useApi()
   const [data, setData] = useState<FriendsData | null>(null)
   const [error, setError] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
-  const [showQr, setShowQr] = useState(false)
+  const [showQr, setShowQr] = useState(startWithQr)
 
   const peek = usePeek()
   const load = useCallback(() => {

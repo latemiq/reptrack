@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useState } from 'react'
+import { router } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
@@ -119,3 +120,13 @@ const s = StyleSheet.create({
   input: { backgroundColor: C.field, borderColor: C.fieldBorder, borderWidth: 1, borderRadius: R.md, color: C.text, fontSize: 16, paddingHorizontal: 14, paddingVertical: 12 },
   error: { backgroundColor: 'rgba(248,113,113,0.1)', borderColor: 'rgba(248,113,113,0.25)', borderWidth: 1, borderRadius: R.md, padding: 12, marginBottom: 12 },
 })
+
+/** Top bar of a pushed screen: back arrow and title. */
+export function SubHeader({ title }: { title: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, marginBottom: 12 }}>
+      <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Wróć"><Ionicons name="chevron-back" size={26} color={C.textDim} /></Pressable>
+      <Text style={{ color: C.text, fontSize: 18, fontWeight: '700' }}>{title}</Text>
+    </View>
+  )
+}
