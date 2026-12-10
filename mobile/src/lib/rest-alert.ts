@@ -18,10 +18,10 @@ const inOrder = <T,>(job: () => Promise<T>): Promise<T> => {
   return run
 }
 
-/** The app schedules nothing but rest alerts, so clearing everything also removes ones left by older versions. */
+/** Removes only the rest alert: training reminders (meetup-…) are scheduled next to it. */
 async function clear() {
-  await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {})
-  await Notifications.dismissAllNotificationsAsync().catch(() => {})
+  await Notifications.cancelScheduledNotificationAsync(REST_ID).catch(() => {})
+  await Notifications.dismissNotificationAsync(REST_ID).catch(() => {})
 }
 
 Notifications.setNotificationHandler({

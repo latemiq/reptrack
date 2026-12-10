@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mapa siłowni</title>
+<!--
+  RepTrack gym map (OpenStreetMap + Leaflet), shown in the mobile app's WebView.
+  Query:    ?lat=..&lon=..&zoom=..   start point (default: Warsaw)
+            &pin=1                   put the gym pin at the start point
+            &static=1                no panning/tapping (small map on the invitation)
+  Data in:  window.setPin(lat, lon)            the chosen gym
+            window.setPlaces([{lat,lon,name}]) search results
+            window.flyTo(lat, lon, zoom?)
+  Data out: ReactNativeWebView.postMessage / parent.postMessage with
+            { type: 'ready' }, { type: 'pick', lat, lon } (tap on the map),
+            { type: 'place', index } (tap on a search result), { type: 'moved', lat, lon }.
+  Map data © OpenStreetMap contributors (ODbL); tiles by openstreetmap.org.
+-->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+html,body,#map{margin:0;height:100%;background:#111}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4)}
+.leaflet-control-attribution{background:rgba(17,17,17,.75)!important;color:#888!important;font-size:9px!important}
+.leaflet-control-attribution a{color:#aaa!important}
+.leaflet-control-zoom a{background:#1a1a1a!important;color:#ddd!important;border-color:#2a2a2a!important}
+.lbl{background:#111;color:#f0ece4;border:1px solid #2a2a2a;border-radius:6px;padding:2px 6px;font:11px system-ui,sans-serif;box-shadow:none}
+.lbl:before{display:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const p = new URLSearchParams(location.search)
+const num = k => (p.has(k) && Number.isFinite(Number(p.get(k))) ? Number(p.get(k)) : null)
+const lat = num('lat') ?? 52.2297, lon = num('lon') ?? 21.0122
+const still = p.get('static') === '1'
+
+const send = msg => {
+  const s = JSON.stringify(msg)
+  if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(s)
+  else if (window.parent !== window) window.parent.postMessage(s, '*')
+}
+
+const map = L.map('map', {
+  zoomControl: !still, dragging: !still, touchZoom: !still, scrollWheelZoom: !still,
+  doubleClickZoom: !still, boxZoom: false, keyboard: false, tap: !still,
+}).setView([lat, lon], num('zoom') ?? (p.get('pin') === '1' ? 15 : 11))
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map)
+
+const LIME = '#c8f53a'
+let pin = null
+const results = L.layerGroup().addTo(map)
+
+window.setPin = (la, lo) => {
+  if (pin) pin.remove()
+  pin = L.circleMarker([la, lo], { radius: 10, color: '#0f1a00', weight: 3, fillColor: LIME, fillOpacity: 1 }).addTo(map)
+}
+window.flyTo = (la, lo, z) => map.setView([la, lo], z ?? Math.max(map.getZoom(), 15))
+window.setPlaces = list => {
+  results.clearLayers()
+  ;(list || []).forEach((pl, i) => {
+    const m = L.circleMarker([pl.lat, pl.lon], { radius: 7, color: LIME, weight: 2, fillColor: '#111', fillOpacity: 1 })
+    if (pl.name) m.bindTooltip(pl.name, { className: 'lbl', direction: 'top', offset: [0, -6] })
+    m.on('click', e => { L.DomEvent.stopPropagation(e); send({ type: 'place', index: i }) })
+    results.addLayer(m)
+  })
+  if (list && list.length) map.fitBounds(L.latLngBounds(list.map(pl => [pl.lat, pl.lon])).pad(0.3), { maxZoom: 15 })
+}
+
+if (p.get('pin') === '1') window.setPin(lat, lon)
+if (!still) {
+  map.on('click', e => { window.setPin(e.latlng.lat, e.latlng.lng); send({ type: 'pick', lat: e.latlng.lat, lon: e.latlng.lng }) })
+  map.on('moveend', () => { const c = map.getCenter(); send({ type: 'moved', lat: c.lat, lon: c.lng }) })
+}
+send({ type: 'ready' })
+</script>
+</body>
+</html>

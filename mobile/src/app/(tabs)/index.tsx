@@ -4,10 +4,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { OfflineBar } from '@/components/OfflineBar'
+import { MeetupsCard } from '@/components/MeetupsCard'
 import { MuscleMap, type MuscleWeek } from '@/components/MuscleMap'
 import { Btn, Card, ErrorBox, Kicker, Loading } from '@/components/ui'
 import { useApi, usePeek } from '@/lib/api'
 import { fmtKg, fmtTonnes, formatPrescription, relativeDay, treningLabel, type GymOverview, type PlannedExercise, type WorkoutTemplate } from '@/lib/gym'
+import { syncMeetupReminders, type Meetup, type MeetupsData } from '@/lib/meetups'
 import { useStartWorkout } from '@/lib/start'
 import { C, R } from '@/lib/theme'
 import { useWorkout } from '@/lib/workout-store'
@@ -38,6 +40,7 @@ export default function GymHome() {
   const [overview, setOverview] = useState<GymOverview | null>(null)
   const [templates, setTemplates] = useState<WorkoutTemplate[] | null>(null)
   const [muscles, setMuscles] = useState<MuscleWeek | null>(null)
+  const [meetups, setMeetups] = useState<Meetup[] | null>(null)
   const [error, setError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -50,6 +53,8 @@ export default function GymHome() {
     peek<{ templates: WorkoutTemplate[] }>('/api/gym/templates').then(c => c && setTemplates(t => t ?? c.templates))
     // Separate from the rest so an older server without this endpoint doesn't break the screen.
     api<MuscleWeek>('/api/gym/muscles').then(setMuscles).catch(() => {})
+    peek<MeetupsData>('/api/meetups').then(c => c && setMeetups(m => m ?? c.meetups))
+    api<MeetupsData>('/api/meetups').then(d => { setMeetups(d.meetups); syncMeetupReminders(d.meetups) }).catch(() => {})
     try {
       const [o, t] = await Promise.all([
         api<GymOverview>('/api/gym/overview'),
@@ -170,6 +175,8 @@ export default function GymHome() {
             <Btn title="▶  Rozpocznij" variant="dark" onPress={hero.go} loading={starting} />
           </View>
         ) : templates === null ? <Loading /> : null}
+
+        <MeetupsCard meetups={meetups} />
 
         <View style={{ marginTop: 14 }}>
           <MuscleMap data={muscles} />
