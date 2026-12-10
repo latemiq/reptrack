@@ -51,6 +51,7 @@ export interface RestTimer {
   /** Epoch ms when the rest ends — survives the app going to background. */
   endsAt: number
   total: number
+  /** Unused since rest alerts share one identifier; kept so workouts saved by older versions still load. */
   notificationId?: string
 }
 

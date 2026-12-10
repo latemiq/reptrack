@@ -167,12 +167,11 @@ function RestBar() {
   if (!rest) return null
 
   const shift = async (sec: number) => {
-    cancelRestEnd(rest.notificationId)
     const endsAt = Math.max(Date.now() + 1000, rest.endsAt + sec * 1000)
-    const id = await scheduleRestEnd((endsAt - Date.now()) / 1000, 'następna seria')
-    setRest({ endsAt, total: Math.max(1, rest.total + sec), notificationId: id })
+    setRest({ endsAt, total: Math.max(1, rest.total + sec) })
+    scheduleRestEnd((endsAt - Date.now()) / 1000, 'następna seria')
   }
-  const skip = () => { cancelRestEnd(rest.notificationId); setRest(null) }
+  const skip = () => { cancelRestEnd(); setRest(null) }
 
   return (
     <View style={st.rest}>
@@ -196,7 +195,7 @@ export default function WorkoutScreen() {
   const api = useApi()
   const fetchPrevious = usePrevious()
   const workout = useWorkout(s => s.workout)
-  const { finish, addExercise, setRest, rest } = useWorkout()
+  const { finish, addExercise, setRest } = useWorkout()
   const [elapsed, setElapsed] = useState(0)
   const [openId, setOpenId] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
@@ -227,15 +226,18 @@ export default function WorkoutScreen() {
 
   const labels = supersetLabels(workout.exercises)
 
-  const onSetDone = async (ex: ExerciseEntry) => {
+  const onSetDone = (ex: ExerciseEntry) => {
     // In a superset jump to the partner exercise; rest only after the last one of the group.
     const list = useWorkout.getState().workout?.exercises ?? []
     const { next, rest: shouldRest } = supersetNext(list, list.findIndex(e => e.id === ex.id), e => e.sets.some(s => !s.done))
     if (next != null) setOpenId(list[next].id)
-    if (!shouldRest || !ex.restSeconds) return
-    cancelRestEnd(rest?.notificationId)
-    const notificationId = await scheduleRestEnd(ex.restSeconds, ex.name)
-    setRest({ endsAt: Date.now() + ex.restSeconds * 1000, total: ex.restSeconds, notificationId })
+    // A set done during a rest ends that rest; its alert must not fire later.
+    if (!shouldRest || !ex.restSeconds) {
+      if (useWorkout.getState().rest) { setRest(null); cancelRestEnd() }
+      return
+    }
+    setRest({ endsAt: Date.now() + ex.restSeconds * 1000, total: ex.restSeconds })
+    scheduleRestEnd(ex.restSeconds, ex.name)
   }
 
   const pick = async (exerciseId: string, name: string, superset: boolean) => {
@@ -261,7 +263,7 @@ export default function WorkoutScreen() {
         // Only what was ticked off; planned but skipped warm-up isn't history.
         warmup: (workout.warmup ?? []).filter(w => w.done),
       }) })
-      cancelRestEnd(rest?.notificationId)
+      cancelRestEnd()
       finish()
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       router.replace('/history')
@@ -271,7 +273,7 @@ export default function WorkoutScreen() {
     }
   }
 
-  const discard = () => { cancelRestEnd(rest?.notificationId); finish(); router.back() }
+  const discard = () => { cancelRestEnd(); finish(); router.back() }
 
   const askFinish = () => {
     if (p.done === 0) {
